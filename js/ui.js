@@ -275,34 +275,49 @@ const UI = {
                             </form>
                         </div>
 
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            ${vantagens.length === 0 ? '<p class="text-white/30">Nenhuma vantagem cadastrada.</p>' : ''}
-                            ${vantagens.map(v => {
-                                const owner = jogadores.find(j => j.id === v.ownerId);
-                                const ownerName = owner ? owner.codinome : 'Desconhecido';
+                        <div class="space-y-10">
+                            ${jogadores.map(j => {
+                                const jVantagens = vantagens.filter(v => v.ownerId === j.id);
+                                const cardsHtml = jVantagens.length === 0
+                                    ? `<p class="text-white/30 italic py-4 px-2">* Nenhuma vantagem criada para este personagem ainda.</p>`
+                                    : `<div class="relative group/row">
+                                        <button class="scroll-left-btn absolute left-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 flex items-center justify-center bg-black/70 hover:bg-black rounded-full text-white/60 hover:text-white transition-all opacity-0 group-hover/row:opacity-100 -translate-x-2 group-hover/row:translate-x-1 border border-white/10" data-row="${j.id}">‹</button>
+                                        <div id="row-${j.id}" class="flex gap-4 overflow-x-auto pb-3 px-1 scroll-smooth" style="scrollbar-width:none; -ms-overflow-style:none;">
+                                            ${jVantagens.map(v => `
+                                                <div class="flex-shrink-0 w-56 card !p-4 flex flex-col justify-between border-white/10 hover:border-mestre-orange/40 transition-colors" style="min-height:160px;">
+                                                    <div>
+                                                        <div class="flex justify-between items-start gap-1 mb-1">
+                                                            <h4 class="font-bold text-white text-sm leading-tight">${v.nome}</h4>
+                                                            <span class="text-[10px] bg-white/10 px-1.5 py-0.5 rounded whitespace-nowrap flex-shrink-0">${v.tipo}</span>
+                                                        </div>
+                                                        <p class="text-[11px] text-white/40 mt-1 line-clamp-3">${v.descricao || ''}</p>
+                                                        ${v.preRequisito ? `<p class="text-[10px] text-mestre-orange/70 mt-1 italic">Pré: ${v.preRequisito}</p>` : ''}
+                                                        ${v.crisUrl ? `<a href="${v.crisUrl}" target="_blank" class="text-[10px] text-blue-400 hover:text-blue-300 underline mt-1 inline-block">C.R.I.S.</a>` : ''}
+                                                    </div>
+                                                    <div class="flex justify-between items-center mt-3 pt-2 border-t border-white/10">
+                                                        <span class="text-xs font-bold text-mestre-orange flex items-center gap-1">${v.custo} <img src="./bloodpoints.webp" class="w-3 h-3"></span>
+                                                        <div class="flex gap-2 items-center">
+                                                            <button class="text-base toggle-lock-vantagem transition-opacity hover:opacity-70" data-id="${v.id}" data-locked="${Boolean(v.isLocked)}" title="${v.isLocked ? 'Destravar' : 'Travar'}">${v.isLocked ? '🔒' : '🔓'}</button>
+                                                            <button class="text-[10px] text-blue-400 hover:text-blue-300 font-bold uppercase edit-vantagem transition-colors" data-v='${JSON.stringify({ ...v, descricao: (v.descricao || "").replace(/'/g, "&apos;"), preRequisito: (v.preRequisito||'').replace(/'/g, "&apos;") })}'>✏</button>
+                                                            <button class="text-[10px] text-red-500 hover:text-red-400 font-bold uppercase delete-vantagem transition-colors" data-id="${v.id}">✕</button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            `).join('')}
+                                        </div>
+                                        <button class="scroll-right-btn absolute right-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 flex items-center justify-center bg-black/70 hover:bg-black rounded-full text-white/60 hover:text-white transition-all opacity-0 group-hover/row:opacity-100 translate-x-2 group-hover/row:-translate-x-1 border border-white/10" data-row="${j.id}">›</button>
+                                    </div>`;
                                 return `
-                                <div class="card !p-4 flex flex-col justify-between border-white/5">
                                     <div>
-                                        <div class="flex justify-between items-start">
-                                            <h4 class="font-bold text-white">${v.nome}</h4>
-                                            <span class="text-xs bg-white/10 px-1 rounded">${v.tipo}</span>
+                                        <div class="flex items-center gap-3 mb-3">
+                                            <span class="w-2 h-2 rounded-full bg-mestre-orange inline-block"></span>
+                                            <h3 class="text-sm font-bold uppercase tracking-widest text-mestre-orange">${j.codinome}</h3>
+                                            ${jVantagens.length > 0 ? `<span class="text-xs text-white/30">${jVantagens.length} vantagem${jVantagens.length > 1 ? 's' : ''}</span>` : ''}
                                         </div>
-                                        <p class="text-[10px] text-mestre-orange uppercase tracking-wider mt-1">Para: ${ownerName}</p>
-                                        <p class="text-xs text-white/50 mt-1">${v.descricao}</p>
-                                        ${v.crisUrl ? `<a href="${v.crisUrl}" target="_blank" class="text-xs text-blue-400 hover:text-blue-300 underline mt-2 inline-block">C.R.I.S.</a>` : ''}
+                                        ${cardsHtml}
                                     </div>
-                                    <div class="flex justify-between items-center mt-3 border-t border-white/10 pt-3">
-                                        <span class="text-sm font-bold text-mestre-orange flex items-center gap-1">${v.custo} <img src="./bloodpoints.webp" class="w-4 h-4"></span>
-                                        <div class="flex gap-3">
-                                            <button class="text-xl toggle-lock-vantagem transition-opacity hover:opacity-70" data-id="${v.id}" data-locked="${Boolean(v.isLocked)}" title="${v.isLocked ? 'Vantagem trancada. Clique para libertar.' : 'Vantagem livre. Clique para bloquear.'}">
-                                                ${v.isLocked ? '🔒' : '🔓'}
-                                            </button>
-                                            <button class="text-xs text-blue-400 hover:text-blue-300 font-bold uppercase edit-vantagem transition-colors" data-v='${JSON.stringify({ ...v, descricao: (v.descricao || "").replace(/'/g, "&apos;"), preRequisito: (v.preRequisito||'').replace(/'/g, "&apos;") })}'>Editar</button>
-                                            <button class="text-xs text-red-500 hover:text-red-400 font-bold uppercase delete-vantagem transition-colors" data-id="${v.id}">Excluir</button>
-                                        </div>
-                                    </div>
-                                </div>
-                                `}).join('')}
+                                `;
+                            }).join('')}
                         </div>
                     </div>
                 </div>
@@ -425,6 +440,20 @@ const UI = {
                  const isLocked = e.currentTarget.getAttribute('data-locked') === 'true';
                  actions.onToggleLock(id, !isLocked);
              });
+        });
+
+        // Scroll carrossel por personagem
+        document.querySelectorAll('.scroll-left-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const row = document.getElementById('row-' + btn.getAttribute('data-row'));
+                if (row) row.scrollBy({ left: -240, behavior: 'smooth' });
+            });
+        });
+        document.querySelectorAll('.scroll-right-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const row = document.getElementById('row-' + btn.getAttribute('data-row'));
+                if (row) row.scrollBy({ left: 240, behavior: 'smooth' });
+            });
         });
         
         // Enter Player View
