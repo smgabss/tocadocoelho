@@ -781,6 +781,144 @@ const UI = {
         return true;
     },
 
+    getPresetCharacters: (jogadores, vinculos) => {
+        const map = new Map();
+        const playerByName = new Map();
+
+        jogadores.forEach(j => {
+            const key = `player:${j.id}`;
+            const entry = {
+                nome: j.codinome,
+                imagemUrl: j.imagemUrl || '',
+                tipo: 'jogador',
+                targetUserId: j.id
+            };
+            map.set(key, entry);
+            playerByName.set(j.codinome.trim().toLowerCase(), key);
+        });
+
+        vinculos.forEach(v => {
+            const nomeTrim = (v.nome || '').trim();
+            if (!nomeTrim) return;
+            const norm = nomeTrim.toLowerCase();
+
+            // Se corresponder a um jogador (por targetUserId ou codinome), aproveita foto se o user não tiver
+            const matchedPlayerKey = v.targetUserId
+                ? `player:${v.targetUserId}`
+                : playerByName.get(norm);
+
+            if (matchedPlayerKey && map.has(matchedPlayerKey)) {
+                const existing = map.get(matchedPlayerKey);
+                if (!existing.imagemUrl && v.imagemUrl) {
+                    existing.imagemUrl = v.imagemUrl;
+                }
+                return;
+            }
+
+            const key = `char:${norm}`;
+            if (!map.has(key)) {
+                map.set(key, {
+                    nome: nomeTrim,
+                    imagemUrl: v.imagemUrl || '',
+                    tipo: v.tipo === 'jogador' ? 'jogador' : 'npc',
+                    targetUserId: v.targetUserId || ''
+                });
+            } else {
+                const existing = map.get(key);
+                if (!existing.imagemUrl && v.imagemUrl) {
+                    existing.imagemUrl = v.imagemUrl;
+                }
+            }
+        });
+
+        const list = Array.from(map.values());
+        list.sort((a, b) => {
+            if (a.tipo !== b.tipo) return a.tipo === 'jogador' ? -1 : 1;
+            return a.nome.localeCompare(b.nome, 'pt-BR');
+        });
+        return list;
+    },
+
+    renderVinculoPresetOptionsHtml: (jogadores, vinculos) => {
+        const presets = UI.getPresetCharacters(jogadores, vinculos);
+        if (presets.length === 0) {
+            return '<li class="px-3 py-2 text-xs text-white/40 italic">Nenhum personagem disponível ainda.</li>';
+        }
+        return presets.map(c => `
+            <li class="px-3 py-2 text-sm text-white hover:bg-white/10 cursor-pointer transition-colors flex items-center justify-between gap-2"
+                data-targetid="${UI.escapeHtml(c.targetUserId || '')}"
+                data-nome="${UI.escapeHtml(c.nome)}"
+                data-img="${UI.escapeHtml(c.imagemUrl || '')}"
+                data-tipo="${c.tipo}">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    ${UI.renderCircularAvatar(c.imagemUrl, c.nome, 'w-7 h-7', 'border-white/25', 'text-[10px]')}
+                    <span class="truncate">${UI.escapeHtml(c.nome)}</span>
+                </div>
+                <span class="text-[10px] uppercase px-1.5 py-0.5 rounded flex-shrink-0 ${c.tipo === 'jogador' ? 'bg-sky-500/20 text-sky-300' : 'bg-mestre-orange/20 text-mestre-orange'}">
+                    ${c.tipo === 'jogador' ? 'Jogador' : 'NPC'}
+                </span>
+            </li>
+        `).join('');
+    },
+
+    setVinculoFormTipo: (tipo) => {
+        const tipoInput = document.getElementById('vinc-tipo');
+        if (tipoInput) tipoInput.value = tipo;
+        document.querySelectorAll('.btn-vinc-tipo-opt').forEach(b => {
+            const active = b.getAttribute('data-tipo') === tipo;
+            b.className = active
+                ? 'btn-vinc-tipo-opt py-2 px-3 rounded-lg border text-sm font-bold transition-all border-mestre-orange bg-mestre-orange/20 text-white'
+                : 'btn-vinc-tipo-opt py-2 px-3 rounded-lg border text-sm font-bold transition-all border-white/15 bg-white/5 text-white/50 hover:text-white';
+        });
+    },
+
+    setVinculoFormPreview: (url) => {
+        const imgPreview = document.getElementById('vinc-img-preview');
+        if (!imgPreview) return;
+        if (url && url.trim()) {
+            imgPreview.innerHTML = `<img src="${UI.escapeHtml(url.trim())}" class="w-full h-full object-cover" onerror="this.parentNode.innerHTML='<span class=\\'text-red-400 text-xs\\'>!</span>'">`;
+        } else {
+            imgPreview.innerHTML = `<span class="text-white/40 text-xs">?</span>`;
+        }
+    },
+
+    bindVinculoPresetDropdown: () => {
+        const vincTargetList = document.getElementById('vinc-target-list');
+        const vincTargetLabel = document.getElementById('vinc-target-label');
+        const vincTargetInput = document.getElementById('vinc-targetUserId');
+        const nomeInput = document.getElementById('vinc-nome');
+        const imgInput = document.getElementById('vinc-imagem');
+        if (!vincTargetList) return;
+
+        vincTargetList.querySelectorAll('li[data-nome]').forEach(li => {
+            li.addEventListener('click', () => {
+                const nome = li.dataset.nome || '';
+                const img = li.dataset.img || '';
+                const tipo = li.dataset.tipo === 'jogador' ? 'jogador' : 'npc';
+                const targetId = li.dataset.targetid || '';
+
+                if (vincTargetInput) vincTargetInput.value = targetId;
+                if (vincTargetLabel) {
+                    vincTargetLabel.textContent = `${nome} (${tipo === 'jogador' ? 'Jogador' : 'NPC'})`;
+                    vincTargetLabel.className = 'text-white';
+                }
+                if (nomeInput) nomeInput.value = nome;
+                if (imgInput) imgInput.value = img;
+                UI.setVinculoFormPreview(img);
+                UI.setVinculoFormTipo(tipo);
+                vincTargetList.classList.add('hidden');
+            });
+        });
+    },
+
+    updateVinculoPresetDropdown: (jogadores, vinculos) => {
+        const vincTargetList = document.getElementById('vinc-target-list');
+        if (!vincTargetList) return false;
+        vincTargetList.innerHTML = UI.renderVinculoPresetOptionsHtml(jogadores, vinculos);
+        UI.bindVinculoPresetDropdown();
+        return true;
+    },
+
     resetVinculoForm: () => {
         const form = document.getElementById('form-vinculo');
         if (!form) return;
@@ -791,11 +929,10 @@ const UI = {
         setVal('vinc-targetUserId', '');
         setVal('vinc-pontos', '0');
         const targetLabel = document.getElementById('vinc-target-label');
-        if (targetLabel) { targetLabel.textContent = 'Escolher jogador alvo (opcional)...'; targetLabel.className = 'text-white/50'; }
+        if (targetLabel) { targetLabel.textContent = 'Escolher personagem já criado (opcional)...'; targetLabel.className = 'text-white/50'; }
         const ptsText = document.getElementById('vinc-pontos-text');
         if (ptsText) ptsText.textContent = '0';
-        const imgPreview = document.getElementById('vinc-img-preview');
-        if (imgPreview) imgPreview.innerHTML = '<span class="text-white/40 text-xs">?</span>';
+        UI.setVinculoFormPreview('');
         document.querySelectorAll('.btn-form-dot').forEach(d => {
             d.className = 'dot-btn dot-empty hover:scale-125 cursor-pointer btn-form-dot';
         });
@@ -924,19 +1061,17 @@ const UI = {
                         </div>
                     </div>
 
-                    <!-- Se Tipo === Jogador, seletor rápido de alvo -->
-                    <div id="vinc-target-wrapper" class="hidden">
-                        <label class="block text-xs text-white/50 uppercase tracking-wider mb-1.5">Vincular ao Jogador (preenche nome e foto)</label>
+                    <!-- Seletor rápido de personagem já criado (Jogadores e NPCs) -->
+                    <div id="vinc-target-wrapper">
+                        <label class="block text-xs text-white/50 uppercase tracking-wider mb-1.5">Puxar personagem já criado (preenche nome e foto automaticamente)</label>
                         <div id="custom-vinc-target" class="relative select-none">
                             <button type="button" id="vinc-target-btn" class="input-field !py-2 !text-sm flex justify-between items-center w-full text-left">
-                                <span id="vinc-target-label" class="text-white/50">Escolher jogador alvo (opcional)...</span>
+                                <span id="vinc-target-label" class="text-white/50">Escolher personagem já criado (opcional)...</span>
                                 <svg class="w-4 h-4 text-white/40 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                             </button>
                             <input type="hidden" id="vinc-targetUserId" value="">
-                            <ul id="vinc-target-list" class="hidden absolute z-50 w-full mt-1 rounded-lg border border-white/20 overflow-hidden shadow-2xl" style="background:#0d0d0d;">
-                                ${jogadores.map(j => `
-                                    <li class="px-3 py-2 text-sm text-white hover:bg-white/10 cursor-pointer transition-colors" data-id="${j.id}" data-label="${UI.escapeHtml(j.codinome)}" data-img="${UI.escapeHtml(j.imagemUrl || '')}">${UI.escapeHtml(j.codinome)}</li>
-                                `).join('')}
+                            <ul id="vinc-target-list" class="hidden absolute z-50 w-full mt-1 rounded-lg border border-white/20 overflow-y-auto max-h-60 shadow-2xl" style="background:#0d0d0d;">
+                                ${UI.renderVinculoPresetOptionsHtml(jogadores, vinculos)}
                             </ul>
                         </div>
                     </div>
@@ -1179,44 +1314,19 @@ const UI = {
 
             const vincTargetBtn = document.getElementById('vinc-target-btn');
             const vincTargetList = document.getElementById('vinc-target-list');
-            const vincTargetLabel = document.getElementById('vinc-target-label');
             const vincTargetInput = document.getElementById('vinc-targetUserId');
 
             vincTargetBtn.addEventListener('click', () => vincTargetList.classList.toggle('hidden'));
-            vincTargetList.querySelectorAll('li[data-id]').forEach(li => {
-                li.addEventListener('click', () => {
-                    vincTargetInput.value = li.dataset.id;
-                    vincTargetLabel.textContent = li.dataset.label;
-                    vincTargetLabel.className = 'text-white';
-                    vincTargetList.classList.add('hidden');
-                    document.getElementById('vinc-nome').value = li.dataset.label;
-                    if (li.dataset.img) {
-                        document.getElementById('vinc-imagem').value = li.dataset.img;
-                        updateVincPreview(li.dataset.img);
-                    }
-                });
-            });
+            UI.bindVinculoPresetDropdown();
 
             // Tipo toggle (Jogador / NPC)
             const tipoInput = document.getElementById('vinc-tipo');
-            const targetWrapper = document.getElementById('vinc-target-wrapper');
             document.querySelectorAll('.btn-vinc-tipo-opt').forEach(btn => {
                 btn.addEventListener('click', () => {
                     const tipo = btn.getAttribute('data-tipo');
-                    tipoInput.value = tipo;
-                    document.querySelectorAll('.btn-vinc-tipo-opt').forEach(b => {
-                        const active = b.getAttribute('data-tipo') === tipo;
-                        b.className = active
-                            ? 'btn-vinc-tipo-opt py-2 px-3 rounded-lg border text-sm font-bold transition-all border-mestre-orange bg-mestre-orange/20 text-white'
-                            : 'btn-vinc-tipo-opt py-2 px-3 rounded-lg border text-sm font-bold transition-all border-white/15 bg-white/5 text-white/50 hover:text-white';
-                    });
-                    if (tipo === 'jogador') {
-                        targetWrapper.classList.remove('hidden');
-                    } else {
-                        targetWrapper.classList.add('hidden');
+                    UI.setVinculoFormTipo(tipo);
+                    if (tipo !== 'jogador') {
                         vincTargetInput.value = '';
-                        vincTargetLabel.textContent = 'Escolher jogador alvo (opcional)...';
-                        vincTargetLabel.className = 'text-white/50';
                     }
                 });
             });
@@ -1281,15 +1391,7 @@ const UI = {
 
             // Image preview + local file compression
             const imgInput = document.getElementById('vinc-imagem');
-            const imgPreview = document.getElementById('vinc-img-preview');
-            const updateVincPreview = (url) => {
-                if (url && url.trim()) {
-                    imgPreview.innerHTML = `<img src="${UI.escapeHtml(url.trim())}" class="w-full h-full object-cover" onerror="this.parentNode.innerHTML='<span class=\\'text-red-400 text-xs\\'>!</span>'">`;
-                } else {
-                    imgPreview.innerHTML = `<span class="text-white/40 text-xs">?</span>`;
-                }
-            };
-            imgInput.addEventListener('input', () => updateVincPreview(imgInput.value));
+            imgInput.addEventListener('input', () => UI.setVinculoFormPreview(imgInput.value));
 
             const fileInput = document.getElementById('vinc-imagem-file');
             document.getElementById('btn-vinc-upload').addEventListener('click', () => fileInput.click());
@@ -1299,7 +1401,7 @@ const UI = {
                 try {
                     const dataUrl = await UI.compressImageFile(file, 256);
                     imgInput.value = dataUrl;
-                    updateVincPreview(dataUrl);
+                    UI.setVinculoFormPreview(dataUrl);
                 } catch (err) {
                     UI.showToast(err.message, 'error');
                 }

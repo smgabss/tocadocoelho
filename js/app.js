@@ -251,6 +251,7 @@ const App = {
                 const updatedPlayers = UI.updateMasterPlayersList(latestJogadores, masterActions);
                 if (AppState.masterTab === 'vinculos') {
                     UI.updateMasterVinculosList(latestJogadores, latestVinculos, masterActions, AppState.vinculosFilter);
+                    UI.updateVinculoPresetDropdown(latestJogadores, latestVinculos);
                 }
                 if (!updatedPlayers) renderMaster();
             });
@@ -259,6 +260,7 @@ const App = {
                 latestVinculos = vinculos;
                 if (AppState.masterTab === 'vinculos') {
                     const updatedList = UI.updateMasterVinculosList(latestJogadores, latestVinculos, masterActions, AppState.vinculosFilter);
+                    UI.updateVinculoPresetDropdown(latestJogadores, latestVinculos);
                     if (!updatedList) renderMaster();
                 }
             });
