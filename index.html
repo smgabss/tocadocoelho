@@ -47,17 +47,66 @@
                         }
                     },
                     fontFamily: {
-                        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'],
+                        sans: ['Lora', 'Georgia', 'serif'],
+                        lora: ['Lora', 'Georgia', 'serif'],
+                        title: ['"Rusty Cage"', 'Georgia', 'serif'],
                     }
                 }
             }
         }
     </script>
+    <style>
+        @font-face {
+            font-family: 'Rusty Cage';
+            src: url('./fonts/RUSTY_CAGE_PERSONAM_USE.ttf') format('truetype');
+            font-weight: 400;
+            font-style: normal;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Rusty Cage';
+            src: url('./fonts/RUSTY_CAGE_PERSONAM_USE.ttf') format('truetype');
+            font-weight: 700;
+            font-style: normal;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Lora';
+            src: url('./fonts/Lora-Regular.ttf') format('truetype');
+            font-weight: 400;
+            font-style: normal;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Lora';
+            src: url('./fonts/Lora-Italic.ttf') format('truetype');
+            font-weight: 400;
+            font-style: italic;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Lora';
+            src: url('./fonts/Lora-Bold.ttf') format('truetype');
+            font-weight: 700;
+            font-style: normal;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Lora';
+            src: url('./fonts/Lora-BoldItalic.ttf') format('truetype');
+            font-weight: 700;
+            font-style: italic;
+            font-display: swap;
+        }
+    </style>
     <style type="text/tailwindcss">
         @layer utilities {
             .glass {
                 @apply backdrop-blur-md border border-white/10;
                 background-color: rgba(5,5,5,0.7);
+            }
+            .font-title {
+                font-family: 'Rusty Cage', Georgia, serif;
             }
         }
         
@@ -65,6 +114,13 @@
             transition: background-color 0.5s ease-in-out, color 0.5s ease-in-out;
             min-height: 100vh;
             color: #f3f4f6;
+            font-family: 'Lora', Georgia, serif;
+        }
+
+        h1, h2, h3, h4 {
+            font-family: 'Rusty Cage', Georgia, serif;
+            font-weight: 400;
+            letter-spacing: 0.04em;
         }
 
         /* Scrollbars Config */
@@ -88,42 +144,49 @@
         body.theme-mestre .card { @apply border-mestre-brown shadow-[0_0_15px_rgba(234,88,12,0.1)]; }
         body.theme-mestre .btn-primary { @apply bg-mestre-orange hover:bg-orange-500 text-white; }
         body.theme-mestre .text-highlight { @apply text-mestre-orange; }
+        body.theme-mestre .portrait-ring { @apply border-mestre-orange shadow-[0_0_35px_rgba(234,88,12,0.35)]; }
 
         body.theme-a-oraculo { @apply bg-[#050505]; }
         body.theme-a-oraculo::-webkit-scrollbar-thumb { background: theme('colors.oraculo.blue'); }
         body.theme-a-oraculo .card { @apply border-oraculo-border shadow-[0_0_15px_rgba(191,219,254,0.05)]; }
         body.theme-a-oraculo .btn-primary { @apply bg-oraculo-blue text-gray-900 hover:bg-blue-300 font-bold; }
         body.theme-a-oraculo .text-highlight { @apply text-oraculo-blue; }
+        body.theme-a-oraculo .portrait-ring { @apply border-oraculo-border shadow-[0_0_35px_rgba(147,197,253,0.3)]; }
 
         body.theme-a-sanguessuga { @apply bg-black; }
         body.theme-a-sanguessuga::-webkit-scrollbar-thumb { background: theme('colors.sanguessuga.darkred'); }
         body.theme-a-sanguessuga .card { @apply border-sanguessuga-darkred shadow-[0_0_15px_rgba(220,38,38,0.1)]; }
         body.theme-a-sanguessuga .btn-primary { @apply bg-sanguessuga-red hover:bg-red-500 text-white; }
         body.theme-a-sanguessuga .text-highlight { @apply text-sanguessuga-red; }
+        body.theme-a-sanguessuga .portrait-ring { @apply border-sanguessuga-red shadow-[0_0_35px_rgba(220,38,38,0.35)]; }
 
         body.theme-o-pilantra { @apply bg-[#050505]; }
         body.theme-o-pilantra::-webkit-scrollbar-thumb { background: theme('colors.pilantra.purple'); }
         body.theme-o-pilantra .card { @apply border-pilantra-bg shadow-[0_0_15px_rgba(168,85,247,0.1)]; }
         body.theme-o-pilantra .btn-primary { @apply bg-pilantra-purple hover:bg-purple-400 text-white; }
         body.theme-o-pilantra .text-highlight { @apply text-pilantra-purple; }
+        body.theme-o-pilantra .portrait-ring { @apply border-pilantra-purple shadow-[0_0_35px_rgba(168,85,247,0.35)]; }
 
         body.theme-a-angustiada { @apply bg-[#050505]; }
         body.theme-a-angustiada::-webkit-scrollbar-thumb { background: theme('colors.angustiada.orange'); }
         body.theme-a-angustiada .card { @apply border-angustiada-bg shadow-[0_0_15px_rgba(249,115,22,0.1)]; }
         body.theme-a-angustiada .btn-primary { @apply bg-angustiada-orange hover:bg-orange-400 text-white; }
         body.theme-a-angustiada .text-highlight { @apply text-angustiada-orange; }
+        body.theme-a-angustiada .portrait-ring { @apply border-angustiada-orange shadow-[0_0_35px_rgba(249,115,22,0.35)]; }
 
         body.theme-o-revoltado { @apply bg-[#050505]; }
         body.theme-o-revoltado::-webkit-scrollbar-thumb { background: theme('colors.revoltado.red'); }
         body.theme-o-revoltado .card { @apply border-revoltado-red shadow-[0_0_15px_rgba(239,68,68,0.1)]; border-image: linear-gradient(to right, #ef4444, #ef4444, #9333ea) 1; }
         body.theme-o-revoltado .btn-primary { @apply bg-gradient-to-r from-revoltado-red via-revoltado-red to-revoltado-purple text-white hover:opacity-90; }
         body.theme-o-revoltado .text-highlight { @apply text-transparent bg-clip-text bg-gradient-to-r from-revoltado-red via-revoltado-red to-revoltado-purple; }
+        body.theme-o-revoltado .portrait-ring { @apply border-revoltado-red shadow-[0_0_35px_rgba(239,68,68,0.35)]; }
 
         /* Default fallback Theme */
         body.theme-default { @apply bg-[#080808]; }
         body.theme-default .card { @apply border-gray-900; }
         body.theme-default .btn-primary { @apply bg-gray-700 hover:bg-gray-600; }
         body.theme-default .text-highlight { @apply text-gray-500; }
+        body.theme-default .portrait-ring { @apply border-white/20; }
 
         /* Base styles for forms and cards */
         .card {
@@ -135,6 +198,20 @@
             @apply w-full bg-white/5 border border-white/20 rounded-lg px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-white/50 focus:border-transparent transition-all;
         }
 
+        /* Relation dots */
+        .dot-btn {
+            @apply w-4 h-4 rounded-full border-2 transition-all duration-200 flex-shrink-0;
+        }
+        .dot-positive-filled {
+            @apply bg-sky-400 border-sky-200 shadow-[0_0_10px_rgba(56,189,248,0.85)];
+        }
+        .dot-negative-filled {
+            @apply bg-red-500 border-red-300 shadow-[0_0_10px_rgba(239,68,68,0.85)];
+        }
+        .dot-empty {
+            @apply bg-black/50 border-white/60;
+        }
+
         /* Animations */
         @keyframes fadeIn {
             from { opacity: 0; transform: translateY(10px); }
@@ -144,8 +221,6 @@
             animation: fadeIn 0.4s ease-out forwards;
         }
     </style>
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body class="theme-default font-sans antialiased">
     <!-- Overlay/Toast for notifications -->

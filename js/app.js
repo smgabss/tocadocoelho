@@ -5,22 +5,37 @@
 
 const AppState = {
     currentUser: null,
-    unsubscribeUserListener: null
+    masterTab: 'vantagens',
+    unsubscribeUserListener: null,
+    unsubscribeVinculosListener: null,
+    unsubscribeJogadoresListener: null
 };
 
 window.onload = () => {
-    UI.mount(); // Inicializa o container do UI
+    UI.mount();
     App.showLogin();
 };
 
 const App = {
-    showLogin: () => {
-        // Limpa estado anterior se houver
+    clearListeners: () => {
         if (AppState.unsubscribeUserListener) {
             AppState.unsubscribeUserListener();
             AppState.unsubscribeUserListener = null;
         }
+        if (AppState.unsubscribeVinculosListener) {
+            AppState.unsubscribeVinculosListener();
+            AppState.unsubscribeVinculosListener = null;
+        }
+        if (AppState.unsubscribeJogadoresListener) {
+            AppState.unsubscribeJogadoresListener();
+            AppState.unsubscribeJogadoresListener = null;
+        }
+    },
+
+    showLogin: () => {
+        App.clearListeners();
         AppState.currentUser = null;
+        AppState.masterTab = 'vantagens';
         UI.setTheme('theme-default');
         
         UI.renderLogin(async (codinome, senha) => {
@@ -38,8 +53,8 @@ const App = {
                     App.showLogin();
                 }
             } catch (err) {
-                 UI.showToast("Erro ao conectar no banco de dados. " + err.message, "error");
-                 App.showLogin();
+                UI.showToast("Erro ao conectar no banco de dados. " + err.message, "error");
+                App.showLogin();
             }
         });
     },
@@ -67,43 +82,133 @@ const App = {
     },
 
     showMasterDashboard: async () => {
+        App.clearListeners();
+        UI.setTheme('theme-mestre');
         UI.renderLoading("Carregando Dados do Mestre...");
+
         try {
-            // Carrega inicialmente os dados
-            const jogadores = await DB.getJogadores();
-            const vantagens = await DB.getVantagens();
-            
-            UI.renderMasterDashboard(jogadores, vantagens, {
-                onLogout: App.showLogin,
-                onUpdatePoints: async (id, points) => {
-                    await DB.updatePoints(id, points);
-                    UI.showToast('Pontos atualizados!');
-                    App.showMasterDashboard(); // Reload simples no painel admin
-                },
-                onViewPlayer: (player) => {
-                    // Mestre entra na visão do jogador
-                    App.showPlayerDashboard(player, true);
-                },
-                onCreateVantagem: async (v) => {
-                    await DB.addVantagem(v);
-                    UI.showToast('Nova vantagem criada!');
-                    App.showMasterDashboard();
-                },
-                onEditVantagem: async (id, v) => {
-                    await DB.editVantagem(id, v);
-                    UI.showToast('Vantagem alterada!');
-                    App.showMasterDashboard();
-                },
-                onDeleteVantagem: async (id) => {
-                    await DB.deleteVantagem(id);
-                    UI.showToast('Vantagem excluída!');
-                    App.showMasterDashboard();
-                },
-                onToggleLock: async (id, isLocked) => {
-                    await DB.toggleLockVantagem(id, isLocked);
-                    UI.showToast(isLocked ? 'Vantagem trancada!' : 'Vantagem destrancada!');
-                    App.showMasterDashboard();
+            let latestJogadores = await DB.getJogadores();
+            let latestVantagens = await DB.getVantagens();
+            let latestVinculos = await DB.getVinculos();
+            let hasRenderedOnce = false;
+
+            const renderMaster = () => {
+                const scrollY = hasRenderedOnce ? window.scrollY : 0;
+                hasRenderedOnce = true;
+
+                UI.renderMasterDashboard(latestJogadores, latestVantagens, latestVinculos, {
+                    onLogout: App.showLogin,
+                    onSwitchTab: (tab) => {
+                        AppState.masterTab = tab;
+                        renderMaster();
+                    },
+                    onUpdatePoints: async (id, points) => {
+                        try {
+                            await DB.updatePoints(id, points);
+                            UI.showToast('Pontos atualizados!');
+                        } catch (err) {
+                            UI.showToast("Erro ao atualizar pontos: " + err.message, "error");
+                        }
+                    },
+                    onUpdatePlayerImage: async (id, imagemUrl) => {
+                        try {
+                            await DB.updatePlayerImage(id, imagemUrl);
+                            UI.showToast('Imagem do personagem atualizada!', 'success');
+                        } catch (err) {
+                            UI.showToast("Erro ao salvar imagem: " + err.message, "error");
+                        }
+                    },
+                    onViewPlayer: (player) => {
+                        App.showPlayerDashboard(player, true);
+                    },
+                    onCreateVantagem: async (v) => {
+                        try {
+                            await DB.addVantagem(v);
+                            UI.showToast('Nova vantagem criada!', 'success');
+                            latestVantagens = await DB.getVantagens();
+                            renderMaster();
+                        } catch (err) {
+                            UI.showToast("Erro ao criar vantagem: " + err.message, "error");
+                        }
+                    },
+                    onEditVantagem: async (id, v) => {
+                        try {
+                            await DB.editVantagem(id, v);
+                            UI.showToast('Vantagem alterada!', 'success');
+                            latestVantagens = await DB.getVantagens();
+                            renderMaster();
+                        } catch (err) {
+                            UI.showToast("Erro ao editar vantagem: " + err.message, "error");
+                        }
+                    },
+                    onDeleteVantagem: async (id) => {
+                        try {
+                            await DB.deleteVantagem(id);
+                            UI.showToast('Vantagem excluída!');
+                            latestVantagens = await DB.getVantagens();
+                            renderMaster();
+                        } catch (err) {
+                            UI.showToast("Erro ao excluir vantagem: " + err.message, "error");
+                        }
+                    },
+                    onToggleLock: async (id, isLocked) => {
+                        try {
+                            await DB.toggleLockVantagem(id, isLocked);
+                            UI.showToast(isLocked ? 'Vantagem trancada!' : 'Vantagem destrancada!');
+                            latestVantagens = await DB.getVantagens();
+                            renderMaster();
+                        } catch (err) {
+                            UI.showToast("Erro ao alterar bloqueio: " + err.message, "error");
+                        }
+                    },
+                    onCreateVinculo: async (v) => {
+                        try {
+                            await DB.addVinculo(v);
+                            UI.showToast('Vínculo criado!', 'success');
+                        } catch (err) {
+                            UI.showToast("Erro ao criar vínculo: " + err.message, "error");
+                        }
+                    },
+                    onEditVinculo: async (id, updates) => {
+                        try {
+                            await DB.editVinculo(id, updates);
+                            UI.showToast('Vínculo atualizado!', 'success');
+                        } catch (err) {
+                            UI.showToast("Erro ao editar vínculo: " + err.message, "error");
+                        }
+                    },
+                    onUpdateVinculo: async (id, updates) => {
+                        try {
+                            await DB.updateVinculoStatus(id, updates);
+                        } catch (err) {
+                            UI.showToast("Erro ao atualizar vínculo: " + err.message, "error");
+                        }
+                    },
+                    onDeleteVinculo: async (id) => {
+                        try {
+                            await DB.deleteVinculo(id);
+                            UI.showToast('Vínculo excluído!');
+                        } catch (err) {
+                            UI.showToast("Erro ao excluir vínculo: " + err.message, "error");
+                        }
+                    }
+                }, AppState.masterTab);
+
+                if (scrollY > 0) {
+                    window.scrollTo(0, scrollY);
                 }
+            };
+
+            renderMaster();
+
+            AppState.unsubscribeJogadoresListener = DB.listenJogadores((jogadores) => {
+                latestJogadores = jogadores;
+                renderMaster();
+            });
+
+            AppState.unsubscribeVinculosListener = DB.listenVinculos((vinculos) => {
+                latestVinculos = vinculos;
+                renderMaster();
             });
         } catch (err) {
             UI.showToast("Erro ao carregar dashboard: " + err.message, "error");
@@ -111,72 +216,83 @@ const App = {
     },
 
     showPlayerDashboard: async (initialUser, isMasterView = false) => {
+        App.clearListeners();
+        UI.setTheme(initialUser.theme || 'theme-default');
         UI.renderLoading("Entrando na Toca...");
+
         try {
-            // Se o mestre estiver visualizando, ainda usamos o ID do jogador
-            let targetUserId = initialUser.id;
-            
-            // Inicialmente busca as vantagens do jogador
-            const vantagens = await DB.getVantagens(targetUserId);
-            
-            // Listen para alterações em tempo real dos pontos e dados do jogador logado
-            // Se for visão do mestre, tecnicamente nao devemos misturar o AppState.currentUser 
-            // mas pro funcionamento da tela serve como um mockup de currentUser = targetUser
-            AppState.unsubscribeUserListener = DB.listenUser(targetUserId, (realtimeUser) => {
-                if (!isMasterView) AppState.currentUser = realtimeUser; 
-                
-                UI.renderPlayerDashboard(realtimeUser, vantagens, {
+            const targetUserId = initialUser.id;
+            let latestVantagens = await DB.getVantagens(targetUserId);
+            let latestJogadores = await DB.getJogadores();
+            let latestVinculos = await DB.getVinculos();
+            let latestUser = initialUser;
+            let hasRenderedOnce = false;
+
+            const renderPlayer = () => {
+                if (!latestUser) return;
+                const scrollY = hasRenderedOnce ? window.scrollY : 0;
+                hasRenderedOnce = true;
+
+                UI.renderPlayerDashboard(latestUser, latestVantagens, latestVinculos, latestJogadores, {
                     isMasterView,
                     onLogout: isMasterView ? App.showMasterDashboard : App.showLogin,
+                    onUpdateVinculo: async (id, updates) => {
+                        try {
+                            await DB.updateVinculoStatus(id, updates);
+                        } catch (e) {
+                            UI.showToast("Erro ao atualizar vínculo: " + e.message, "error");
+                        }
+                    },
                     onBuy: (vantagem) => {
-                        // Action de comprar -> Abre modal
                         UI.showConfirmModal(
-                            `Confirmar Compra`, 
+                            `Confirmar Compra`,
                             `Você tem certeza que deseja comprar [${vantagem.nome}] por ${vantagem.custo} Pontos de Sangue?`,
                             async () => {
                                 try {
-                                    await DB.comprarVantagem(realtimeUser.id, realtimeUser.pontosDeSangue, realtimeUser.vantagens, vantagem);
+                                    await DB.comprarVantagem(latestUser.id, latestUser.pontosDeSangue, latestUser.vantagens, vantagem);
                                     UI.showToast(`${vantagem.nome} comprada com sucesso!`, "success");
-                                    // Comprar apaga do global. Precisamos forçar o recarregamento total da tela (que refaz o getVantagens) para que o card da teia de sangue suma de vez
-                                    if(AppState.unsubscribeUserListener) AppState.unsubscribeUserListener();
-                                    App.showPlayerDashboard(initialUser, isMasterView);
-                                } catch(e) {
-                                    UI.showToast(e.message, "error");
-                                }
-                            }
-                        )
-                    },
-                     onDevolver: async (vantagem) => {
-                          try {
-                              UI.renderLoading("Processando devolução...");
-                              await DB.devolverVantagem(realtimeUser.id, realtimeUser.pontosDeSangue, realtimeUser.vantagens, vantagem);
-                              UI.showToast(`O valor de ${vantagem.nome} foi reembolsado e trancado novamente!`, "success");
-                              
-                              if(AppState.unsubscribeUserListener) AppState.unsubscribeUserListener();
-                              App.showPlayerDashboard(initialUser, isMasterView);
-                          } catch (e) {
-                              UI.showToast(e.message, "error");
-                          }
-                     },
-                     onRefund: (vantagemNome, vantagemIndex) => {
-                        // Só disponível para o mestre
-                        UI.showConfirmModal(
-                            `Estornar Vantagem`,
-                            `Deseja estornar [${vantagemNome}]? Os Pontos de Sangue serão devolvidos e a vantagem voltará para a Teia de Sangue.`,
-                            async () => {
-                                try {
-                                    await DB.estornarVantagem(realtimeUser.id, realtimeUser.pontosDeSangue, realtimeUser.vantagens, vantagemIndex);
-                                    UI.showToast(`${vantagemNome} estornada! Pontos devolvidos.`, "success");
-                                    // Firestore listener re-renderiza automaticamente
+                                    latestVantagens = await DB.getVantagens(targetUserId);
+                                    renderPlayer();
                                 } catch(e) {
                                     UI.showToast(e.message, "error");
                                 }
                             }
                         );
+                    },
+                    onDevolver: async (vantagem) => {
+                        try {
+                            UI.renderLoading("Processando devolução...");
+                            await DB.devolverVantagem(latestUser.id, latestUser.pontosDeSangue, latestUser.vantagens, vantagem);
+                            UI.showToast(`O valor de ${vantagem.nome} foi reembolsado e devolvido!`, "success");
+                            latestVantagens = await DB.getVantagens(targetUserId);
+                            renderPlayer();
+                        } catch (e) {
+                            UI.showToast(e.message, "error");
+                        }
                     }
                 });
+
+                if (scrollY > 0) {
+                    window.scrollTo(0, scrollY);
+                }
+            };
+
+            AppState.unsubscribeUserListener = DB.listenUser(targetUserId, (realtimeUser) => {
+                latestUser = realtimeUser;
+                if (!isMasterView) AppState.currentUser = realtimeUser;
+                renderPlayer();
             });
-            
+
+            AppState.unsubscribeVinculosListener = DB.listenVinculos((vinculos) => {
+                latestVinculos = vinculos;
+                renderPlayer();
+            });
+
+            AppState.unsubscribeJogadoresListener = DB.listenJogadores((jogadores) => {
+                latestJogadores = jogadores;
+                renderPlayer();
+            });
+
         } catch (err) {
             UI.showToast("Erro ao carregar o seu perfil: " + err.message, "error");
         }

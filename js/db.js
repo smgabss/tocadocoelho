@@ -50,6 +50,24 @@ window.DB = {
         const snapshot = await db.collection("users").where("role", "==", "player").get();
         return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     },
+
+    /**
+     * Escuta jogadores em tempo real
+     */
+    listenJogadores: (callback) => {
+        return db.collection("users").where("role", "==", "player").onSnapshot(snapshot => {
+            callback(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        });
+    },
+
+    /**
+     * Atualiza a imagem do personagem do jogador
+     */
+    updatePlayerImage: async (userId, imagemUrl) => {
+        await db.collection("users").doc(userId).update({
+            imagemUrl: imagemUrl || ""
+        });
+    },
     
     /**
      * O mestre atualiza os pontos de um jogador
@@ -146,5 +164,47 @@ window.DB = {
 
         // Apaga a vantagem da listagem publica para nao comprarem de novo
         await db.collection("vantagens").doc(vantagem.id).delete();
+    },
+
+    /**
+     * Vínculos / Pontos de Relação
+     */
+    getVinculos: async () => {
+        const snapshot = await db.collection("vinculos").get();
+        return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    },
+
+    listenVinculos: (callback) => {
+        return db.collection("vinculos").onSnapshot(snapshot => {
+            callback(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+        });
+    },
+
+    addVinculo: async (vinculo) => {
+        if (!vinculo.ownerId) throw new Error("O vínculo precisa estar atribuído a um jogador.");
+        if (!vinculo.nome) throw new Error("O vínculo precisa de um nome.");
+        await db.collection("vinculos").add({
+            ownerId: vinculo.ownerId,
+            nome: vinculo.nome,
+            imagemUrl: vinculo.imagemUrl || "",
+            tipo: vinculo.tipo === 'jogador' ? 'jogador' : 'npc',
+            direcao: vinculo.direcao === 'recebido' ? 'recebido' : 'dado',
+            targetUserId: vinculo.targetUserId || null,
+            pontos: Math.max(0, Math.min(3, parseInt(vinculo.pontos, 10) || 0)),
+            relacao: vinculo.relacao === 'negativa' ? 'negativa' : 'positiva',
+            createdAt: new Date().toISOString()
+        });
+    },
+
+    editVinculo: async (id, data) => {
+        await db.collection("vinculos").doc(id).update(data);
+    },
+
+    updateVinculoStatus: async (id, updates) => {
+        await db.collection("vinculos").doc(id).update(updates);
+    },
+
+    deleteVinculo: async (id) => {
+        await db.collection("vinculos").doc(id).delete();
     }
 };
