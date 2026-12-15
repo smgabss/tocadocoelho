@@ -300,9 +300,13 @@ const App = {
                         }
                     },
                     onBuy: (vantagem) => {
+                        const custo = Math.max(0, parseInt(vantagem.custo, 10) || 0);
+                        const confirmMsg = custo === 0
+                            ? `Você tem certeza que deseja adquirir [${vantagem.nome}] gratuitamente (0 Pontos de Sangue)?`
+                            : `Você tem certeza que deseja comprar [${vantagem.nome}] por ${custo} Pontos de Sangue?`;
                         UI.showConfirmModal(
                             `Confirmar Compra`,
-                            `Você tem certeza que deseja comprar [${vantagem.nome}] por ${vantagem.custo} Pontos de Sangue?`,
+                            confirmMsg,
                             async () => {
                                 try {
                                     await DB.comprarVantagem(latestUser.id, latestUser.pontosDeSangue, latestUser.vantagens, vantagem);

@@ -197,7 +197,7 @@ const UI = {
     renderPlayerDashboard: (user, vantagens, vinculos = [], jogadores = [], actions) => {
         UI.setTitle(actions.isMasterView ? `Visão: ${user.codinome}` : user.codinome);
         UI.clear();
-        const temSaldo = (custo) => user.pontosDeSangue >= custo;
+        const temSaldo = (custo) => (user.pontosDeSangue || 0) >= (custo || 0);
         const vantagensFeitas = user.vantagens || [];
 
         // Pontos de Relação (o que o jogador pensa de outros)
@@ -403,10 +403,13 @@ const UI = {
                     ${vantagens.length === 0 ? '<p class="text-white/50 italic">Nenhuma vantagem disponível no momento.</p>' : ''}
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                         ${vantagens.map(v => {
+                            const custo = Math.max(0, parseInt(v.custo, 10) || 0);
                             const isLocked = v.isLocked === true;
-                            const podeComprar = temSaldo(v.custo) && !isLocked;
+                            const podeComprar = temSaldo(custo) && !isLocked;
                             const botaoDisabled = (!podeComprar || isLocked) ? 'opacity-50 cursor-not-allowed' : 'btn-primary bg-[#050505]';
-                            const textoBotao = isLocked ? 'Bloqueado' : (!temSaldo(v.custo) ? 'Sangue Insuficiente' : `Comprar - ${v.custo} pts`);
+                            const textoBotao = isLocked
+                                ? 'Bloqueado'
+                                : (!temSaldo(custo) ? 'Sangue Insuficiente' : (custo === 0 ? 'Adquirir - Gratuito' : `Comprar - ${custo} pts`));
                             const cardOpacity = isLocked ? 'opacity-60 grayscale-[50%]' : '';
                             
                             return `
@@ -430,7 +433,7 @@ const UI = {
                                             data-id="${v.id}"
                                             ${!podeComprar ? 'disabled title="Você não pode comprar esta Vantagem agora"' : ''}>
                                         ${textoBotao}
-                                        ${podeComprar ? `<img src="./bloodpoints.webp" class="w-5 h-5 pointer-events-none" onerror="this.style.display='none'">` : ''}
+                                        ${podeComprar && custo > 0 ? `<img src="./bloodpoints.webp" class="w-5 h-5 pointer-events-none" onerror="this.style.display='none'">` : ''}
                                     </button>
                                 </div>
                             `;
@@ -974,7 +977,7 @@ const UI = {
                     </div>
                     <textarea id="v-desc" class="input-field !py-2 !text-sm" placeholder="Descrição da vantagem..." rows="2" required></textarea>
                     <div class="flex items-center gap-4">
-                        <input type="number" id="v-custo" min="1" class="input-field !py-2 !text-sm w-32" placeholder="Custo" required />
+                        <input type="number" id="v-custo" min="0" class="input-field !py-2 !text-sm w-32" placeholder="Custo (0+)" required />
                         <input type="hidden" id="v-edit-id" value="" />
                         <button type="submit" id="btn-submit-v" class="btn-primary flex-1 py-2 font-bold rounded">Gravar no Banco</button>
                         <button type="button" id="btn-cancel-v" class="hidden text-white/50 hover:text-white px-2">Cancelar</button>
@@ -1002,7 +1005,7 @@ const UI = {
                                             ${v.crisUrl ? `<a href="${UI.escapeHtml(v.crisUrl)}" target="_blank" class="text-[10px] text-blue-400 hover:text-blue-300 underline mt-1 inline-block">C.R.I.S.</a>` : ''}
                                         </div>
                                         <div class="flex justify-between items-center mt-3 pt-2 border-t border-white/10">
-                                            <span class="text-xs font-bold text-mestre-orange flex items-center gap-1">${v.custo} <img src="./bloodpoints.webp" class="w-3 h-3"></span>
+                                            <span class="text-xs font-bold text-mestre-orange flex items-center gap-1">${(parseInt(v.custo, 10) || 0) === 0 ? 'Gratuito (0)' : `${v.custo} <img src="./bloodpoints.webp" class="w-3 h-3">`}</span>
                                             <div class="flex gap-2 items-center">
                                                 <button class="text-base toggle-lock-vantagem transition-opacity hover:opacity-70" data-id="${v.id}" data-locked="${Boolean(v.isLocked)}" title="${v.isLocked ? 'Destravar' : 'Travar'}">${v.isLocked ? '🔒' : '🔓'}</button>
                                                 <button class="text-[10px] text-blue-400 hover:text-blue-300 font-bold uppercase edit-vantagem transition-colors" data-vid="${v.id}">✏</button>
@@ -1210,7 +1213,7 @@ const UI = {
                     crisUrl: document.getElementById('v-cris').value.trim(),
                     preRequisito: document.getElementById('v-pre').value.trim(),
                     descricao: document.getElementById('v-desc').value.trim(),
-                    custo: parseInt(document.getElementById('v-custo').value, 10)
+                    custo: Math.max(0, parseInt(document.getElementById('v-custo').value, 10) || 0)
                 };
                 if (editId) actions.onEditVantagem(editId, payload);
                 else actions.onCreateVantagem(payload);
@@ -1259,7 +1262,7 @@ const UI = {
                     document.getElementById('v-cris').value = v.crisUrl || "";
                     document.getElementById('v-pre').value = v.preRequisito || "";
                     document.getElementById('v-desc').value = v.descricao || "";
-                    document.getElementById('v-custo').value = v.custo;
+                    document.getElementById('v-custo').value = v.custo ?? 0;
                     document.getElementById('v-edit-id').value = v.id;
                     document.getElementById('btn-submit-v').innerText = "Atualizar Vantagem";
                     document.getElementById('btn-cancel-v').classList.remove('hidden');

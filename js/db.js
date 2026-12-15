@@ -121,8 +121,9 @@ window.DB = {
     devolverVantagem: async (userId, currentPoints, currentVantagens, vantagem) => {
         if (!vantagem) throw new Error("Vantagem não encontrada para estorno.");
 
+        const custo = Math.max(0, parseInt(vantagem.custo, 10) || 0);
         const novosVantagens = currentVantagens.filter((v) => v.id !== vantagem.id);
-        const newPoints = currentPoints + (vantagem.custo || 0);
+        const newPoints = (currentPoints || 0) + custo;
 
         // Remove do inventario e extorna
         await db.collection("users").doc(userId).update({
@@ -135,7 +136,7 @@ window.DB = {
             nome: vantagem.nome,
             descricao: vantagem.descricao || "",
             tipo: vantagem.tipo || "",
-            custo: vantagem.custo,
+            custo,
             crisUrl: vantagem.crisUrl || null,
             preRequisito: vantagem.preRequisito || "",
             isLocked: vantagem.isLocked || false,
@@ -148,13 +149,14 @@ window.DB = {
      * Verifica saldo, desconta e adiciona vantagem na lista do player
      */
     comprarVantagem: async (userId, currentPoints, currentVantagens, vantagem) => {
-        if (currentPoints < vantagem.custo) {
+        const custo = Math.max(0, parseInt(vantagem.custo, 10) || 0);
+        if ((currentPoints || 0) < custo) {
             throw new Error("Pontos de Sangue insuficientes!");
         }
 
-        const newPoints = currentPoints - vantagem.custo;
+        const newPoints = (currentPoints || 0) - custo;
         // Salva a vantagem sem o ID da collection root para ter o próprio objeto
-        const record = { ...vantagem, dataCompra: new Date().toISOString() };
+        const record = { ...vantagem, custo, dataCompra: new Date().toISOString() };
         const updatedVantagens = [...(currentVantagens || []), record];
 
         await db.collection("users").doc(userId).update({
