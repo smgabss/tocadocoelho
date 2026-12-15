@@ -192,6 +192,7 @@ window.DB = {
             targetUserId: vinculo.targetUserId || null,
             pontos: Math.max(0, Math.min(3, parseInt(vinculo.pontos, 10) || 0)),
             relacao: vinculo.relacao === 'negativa' ? 'negativa' : 'positiva',
+            usadoInterludio: false,
             createdAt: new Date().toISOString()
         });
     },
@@ -202,6 +203,18 @@ window.DB = {
 
     updateVinculoStatus: async (id, updates) => {
         await db.collection("vinculos").doc(id).update(updates);
+    },
+
+    resetInterludioVinculos: async () => {
+        const snapshot = await db.collection("vinculos").get();
+        if (snapshot.empty) return;
+        const batch = db.batch();
+        snapshot.docs.forEach(doc => {
+            if (doc.data().usadoInterludio) {
+                batch.update(doc.ref, { usadoInterludio: false });
+            }
+        });
+        await batch.commit();
     },
 
     deleteVinculo: async (id) => {

@@ -253,6 +253,7 @@ const UI = {
         const renderBondItem = (v, editable) => {
             const p = parseInt(v.pontos, 10) || 0;
             const isNeg = v.relacao === 'negativa';
+            const isUsado = Boolean(v.usadoInterludio);
             const ringColor = p === 0
                 ? 'border-white/30'
                 : (isNeg ? 'border-red-400/80 shadow-[0_0_12px_rgba(239,68,68,0.35)]' : 'border-sky-400/80 shadow-[0_0_12px_rgba(56,189,248,0.35)]');
@@ -262,8 +263,8 @@ const UI = {
                     ${UI.renderCircularAvatar(v.displayImg, v.displayName, 'w-14 h-14', ringColor, 'text-lg')}
                     <div class="min-w-0 flex-1">
                         <h3 class="text-lg md:text-xl uppercase tracking-wide text-white leading-tight truncate">${UI.escapeHtml(v.displayName)}</h3>
-                        <div class="flex items-center gap-2 mt-1.5">
-                            <div class="flex items-center gap-1.5">
+                        <div class="flex items-center flex-wrap gap-1.5 mt-1.5">
+                            <div class="flex items-center gap-1.5 ${isUsado && p > 0 ? 'opacity-45' : ''}">
                                 ${UI.renderDots(p, v.relacao, editable, `data-vid="${v.id}" data-pontos="${p}"`)}
                             </div>
                             ${editable ? `
@@ -276,7 +277,20 @@ const UI = {
                                     title="Relação ${isNeg ? 'Negativa (Vermelha)' : 'Positiva (Azul)'} — clique para alternar">
                                     ${isNeg ? '− Neg' : '+ Pos'}
                                 </button>
-                            ` : ''}
+                                ${p > 0 ? `
+                                    <button type="button"
+                                        class="btn-player-toggle-interludio px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border transition-all ${isUsado
+                                            ? 'bg-white/5 border-white/20 text-white/40 line-through hover:text-white/75'
+                                            : 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300 hover:bg-emerald-500/30'}"
+                                        data-vid="${v.id}"
+                                        data-usado="${isUsado}"
+                                        title="${isUsado ? 'Bônus gasto neste interlúdio — clique para restaurar' : 'Bônus disponível neste interlúdio — clique para marcar como usado'}">
+                                        ${isUsado ? 'Usado' : 'Disp.'}
+                                    </button>
+                                ` : ''}
+                            ` : (isUsado && p > 0 ? `
+                                <span class="px-1.5 py-0.5 rounded-full text-[10px] uppercase border border-white/15 bg-white/5 text-white/40 line-through" title="Já utilizado neste interlúdio">Usado</span>
+                            ` : '')}
                         </div>
                     </div>
                 </div>
@@ -475,6 +489,17 @@ const UI = {
             });
         });
 
+        // Player interlúdio usage toggle
+        document.querySelectorAll('.btn-player-toggle-interludio').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const vid = btn.getAttribute('data-vid');
+                const curr = btn.getAttribute('data-usado') === 'true';
+                if (actions.onUpdateVinculo) {
+                    actions.onUpdateVinculo(vid, { usadoInterludio: !curr });
+                }
+            });
+        });
+
         // Bind clicks de compra
         document.querySelectorAll('button[data-id]').forEach(btn => {
             if(!btn.disabled) {
@@ -498,7 +523,285 @@ const UI = {
         });
     },
 
-    renderMasterDashboard: (jogadores, vantagens, vinculos = [], actions, activeTab = 'vantagens') => {
+    renderMasterPlayersListHtml: (jogadores) => {
+        if (jogadores.length === 0) return '<p class="text-white/30">Nenhum jogador encontrado.</p>';
+        return jogadores.map(j => `
+            <div class="card !p-4 flex flex-col justify-between">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        ${UI.renderCircularAvatar(j.imagemUrl, j.codinome, 'w-12 h-12', 'border-mestre-orange/50', 'text-base')}
+                        <div class="min-w-0">
+                            <h3 class="text-lg text-white truncate">${UI.escapeHtml(j.codinome)}</h3>
+                            <p class="text-xs text-white/40 truncate">${UI.escapeHtml(playerNames[j.codinome] || "Jogador")} - ID: ${j.id}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 flex-shrink-0">
+                        <button class="btn-edit-player-img w-8 h-8 rounded bg-mestre-orange/20 hover:bg-mestre-orange/40 flex items-center justify-center text-mestre-orange transition-colors" data-id="${j.id}" title="Alterar imagem do personagem">🖼</button>
+                        <button class="btn-view-player w-8 h-8 rounded bg-blue-600/30 hover:bg-blue-600/60 flex items-center justify-center font-bold text-blue-200 transition-colors" data-id="${j.id}" title="Ver Lojinha">&#128065;</button>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3 mt-4 self-end">
+                    <button class="btn-decrease w-8 h-8 rounded bg-white/10 hover:bg-white/20 flex items-center justify-center font-bold text-white transition-colors" data-id="${j.id}" data-current="${j.pontosDeSangue}">-</button>
+                    <input type="number" id="pts-${j.id}" class="w-16 bg-black/50 border border-white/20 rounded pl-2 py-1 text-center font-bold text-mestre-orange pointer-events-none" value="${j.pontosDeSangue}" readonly />
+                    <button class="btn-increase w-8 h-8 rounded bg-white/10 hover:bg-white/20 flex items-center justify-center font-bold text-white transition-colors" data-id="${j.id}" data-current="${j.pontosDeSangue}">+</button>
+                </div>
+            </div>
+        `).join('');
+    },
+
+    bindMasterPlayersList: (jogadores, actions) => {
+        const container = document.getElementById('master-players-list');
+        if (!container) return;
+
+        const handlePointChange = (e, isIncrease) => {
+            const id = e.currentTarget.getAttribute('data-id');
+            const current = parseInt(e.currentTarget.getAttribute('data-current'), 10) || 0;
+            const changeAmount = isIncrease ? 1 : (current > 0 ? -1 : 0);
+            if (changeAmount !== 0) {
+                e.currentTarget.parentNode.querySelector('input').value = current + changeAmount;
+                actions.onUpdatePoints(id, current + changeAmount);
+            }
+        };
+        container.querySelectorAll('.btn-decrease').forEach(b => b.addEventListener('click', e => handlePointChange(e, false)));
+        container.querySelectorAll('.btn-increase').forEach(b => b.addEventListener('click', e => handlePointChange(e, true)));
+
+        container.querySelectorAll('.btn-edit-player-img').forEach(b => {
+            b.addEventListener('click', () => {
+                const id = b.getAttribute('data-id');
+                const player = jogadores.find(j => j.id === id);
+                if (player) {
+                    UI.showEditPlayerImageModal(player, (newUrl) => {
+                        if (actions.onUpdatePlayerImage) actions.onUpdatePlayerImage(player.id, newUrl);
+                    });
+                }
+            });
+        });
+
+        container.querySelectorAll('.btn-view-player').forEach(b => {
+            b.addEventListener('click', () => {
+                const id = b.getAttribute('data-id');
+                const player = jogadores.find(j => j.id === id);
+                if (player) actions.onViewPlayer(player);
+            });
+        });
+    },
+
+    updateMasterPlayersList: (jogadores, actions) => {
+        const container = document.getElementById('master-players-list');
+        if (!container) return false;
+        container.innerHTML = UI.renderMasterPlayersListHtml(jogadores);
+        UI.bindMasterPlayersList(jogadores, actions);
+        return true;
+    },
+
+    renderMasterVinculosListHtml: (jogadores, vinculos, vinculosFilter = 'todos') => {
+        const hasUsedInterludio = vinculos.some(v => Boolean(v.usadoInterludio));
+        const filterBtn = (key, label) => {
+            const active = vinculosFilter === key;
+            return `<button type="button" class="btn-vinc-filter px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border transition-all ${active ? 'border-mestre-orange bg-mestre-orange/20 text-mestre-orange' : 'border-white/15 bg-white/5 text-white/50 hover:text-white'}" data-filter="${key}">${label}</button>`;
+        };
+
+        return `
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+                <div class="flex items-center gap-2 flex-wrap">
+                    ${filterBtn('todos', 'Todos')}
+                    ${filterBtn('jogador', 'Jogadores')}
+                    ${filterBtn('npc', 'NPCs')}
+                </div>
+                <button type="button" id="btn-reset-interludio"
+                    class="px-3.5 py-1.5 rounded-lg border text-xs font-bold uppercase tracking-wider transition-all ${hasUsedInterludio
+                        ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/35'
+                        : 'border-white/15 bg-white/5 text-white/50 hover:text-white'}"
+                    title="Restaura o uso por interlúdio de todos os vínculos">
+                    ↻ Novo Interlúdio (Resetar Usos)
+                </button>
+            </div>
+
+            <div class="space-y-8">
+                ${jogadores.map(j => {
+                    const jVinculos = vinculos
+                        .filter(v => v.ownerId === j.id)
+                        .filter(v => vinculosFilter === 'todos' || (v.tipo || 'npc') === vinculosFilter)
+                        .sort((a, b) => ((a.direcao || 'dado') === 'dado' ? -1 : 1));
+                    return `
+                        <div>
+                            <div class="flex items-center gap-3 mb-3">
+                                ${UI.renderCircularAvatar(j.imagemUrl, j.codinome, 'w-8 h-8', 'border-mestre-orange/60', 'text-xs')}
+                                <h3 class="text-base uppercase tracking-widest text-mestre-orange">${UI.escapeHtml(j.codinome)}</h3>
+                                ${jVinculos.length > 0 ? `<span class="text-xs text-white/30">${jVinculos.length} vínculo${jVinculos.length > 1 ? 's' : ''}</span>` : ''}
+                            </div>
+                            ${jVinculos.length === 0
+                                ? `<p class="text-white/30 italic py-2 px-2 text-sm">* Nenhum vínculo encontrado para este filtro.</p>`
+                                : `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    ${jVinculos.map(v => {
+                                        const p = parseInt(v.pontos, 10) || 0;
+                                        const isNeg = v.relacao === 'negativa';
+                                        const isRecebido = v.direcao === 'recebido';
+                                        const isUsado = Boolean(v.usadoInterludio);
+                                        const targetUser = v.targetUserId ? jogadores.find(x => x.id === v.targetUserId) : null;
+                                        const displayImg = v.imagemUrl || targetUser?.imagemUrl || '';
+                                        const ringColor = p === 0
+                                            ? 'border-white/30'
+                                            : (isNeg ? 'border-red-400/80' : 'border-sky-400/80');
+                                        return `
+                                            <div class="card !p-4 flex flex-col justify-between gap-3 border-white/10">
+                                                <div class="flex items-center gap-3">
+                                                    ${UI.renderCircularAvatar(displayImg, v.nome, 'w-14 h-14', ringColor, 'text-lg')}
+                                                    <div class="min-w-0 flex-1">
+                                                        <div class="flex items-center justify-between gap-2">
+                                                            <h4 class="text-lg text-white truncate">${UI.escapeHtml(v.nome)}</h4>
+                                                            <span class="text-[10px] uppercase px-2 py-0.5 rounded bg-white/10 text-white/70 flex-shrink-0">${v.tipo === 'jogador' ? 'Jogador' : 'NPC'}</span>
+                                                        </div>
+                                                        <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                                            <span class="text-[10px] uppercase px-1.5 py-0.5 rounded ${isRecebido ? 'bg-purple-500/20 text-purple-300' : 'bg-white/10 text-white/60'}">
+                                                                ${isRecebido ? 'Conquistado' : 'Relação'}
+                                                            </span>
+                                                            ${targetUser && !isRecebido ? `<span class="text-[10px] text-white/40 italic">↳ Espelha em ${UI.escapeHtml(targetUser.codinome)}</span>` : ''}
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div class="flex items-center justify-between pt-2 border-t border-white/10 gap-2 flex-wrap">
+                                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                                        <div class="flex items-center gap-1.5 ${isUsado && p > 0 ? 'opacity-45' : ''}">
+                                                            ${UI.renderDots(p, v.relacao, true, `data-vid="${v.id}" data-pontos="${p}"`)}
+                                                        </div>
+                                                        <button type="button"
+                                                            class="btn-master-toggle-relacao px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border transition-all ${isNeg
+                                                                ? 'bg-red-500/20 border-red-400/60 text-red-300 hover:bg-red-500/35'
+                                                                : 'bg-sky-500/20 border-sky-400/60 text-sky-300 hover:bg-sky-500/35'}"
+                                                            data-vid="${v.id}"
+                                                            data-relacao="${isNeg ? 'negativa' : 'positiva'}"
+                                                            title="Alternar relação Positiva / Negativa">
+                                                            ${isNeg ? 'Negativa' : 'Positiva'}
+                                                        </button>
+                                                        ${p > 0 ? `
+                                                            <button type="button"
+                                                                class="btn-master-toggle-interludio px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border transition-all ${isUsado
+                                                                    ? 'bg-white/5 border-white/20 text-white/40 line-through hover:text-white/75'
+                                                                    : 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300 hover:bg-emerald-500/30'}"
+                                                                data-vid="${v.id}"
+                                                                data-usado="${isUsado}"
+                                                                title="${isUsado ? 'Bônus gasto neste interlúdio — clique para restaurar' : 'Bônus disponível neste interlúdio — clique para marcar como usado'}">
+                                                                ${isUsado ? 'Usado' : 'Disp.'}
+                                                            </button>
+                                                        ` : ''}
+                                                    </div>
+                                                    <div class="flex items-center gap-2 ml-auto">
+                                                        <button type="button" class="text-xs text-blue-400 hover:text-blue-300 font-bold uppercase edit-vinculo transition-colors px-1" data-vid="${v.id}" title="Editar nome e imagem">Editar</button>
+                                                        <button type="button" class="text-xs text-red-500 hover:text-red-400 font-bold uppercase delete-vinculo transition-colors px-1" data-vid="${v.id}" title="Excluir vínculo">✕</button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>`
+                            }
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        `;
+    },
+
+    bindMasterVinculosList: (jogadores, vinculos, actions) => {
+        const wrapper = document.getElementById('master-vinculos-list-wrapper');
+        if (!wrapper) return;
+
+        wrapper.querySelectorAll('.btn-vinc-filter').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const filter = btn.getAttribute('data-filter');
+                if (actions.onFilterVinculos) actions.onFilterVinculos(filter);
+            });
+        });
+
+        const resetBtn = document.getElementById('btn-reset-interludio');
+        if (resetBtn) {
+            resetBtn.addEventListener('click', () => {
+                if (confirm('Iniciar novo interlúdio e restaurar o uso de todos os vínculos?')) {
+                    if (actions.onResetInterludio) actions.onResetInterludio();
+                }
+            });
+        }
+
+        wrapper.querySelectorAll('.btn-dot-action').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const vid = btn.getAttribute('data-vid');
+                const clickedDot = parseInt(btn.getAttribute('data-dot'), 10);
+                const current = parseInt(btn.getAttribute('data-pontos'), 10) || 0;
+                const newPontos = current === clickedDot ? clickedDot - 1 : clickedDot;
+                if (actions.onUpdateVinculo) actions.onUpdateVinculo(vid, { pontos: newPontos });
+            });
+        });
+
+        wrapper.querySelectorAll('.btn-master-toggle-relacao').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const vid = btn.getAttribute('data-vid');
+                const curr = btn.getAttribute('data-relacao');
+                const next = curr === 'negativa' ? 'positiva' : 'negativa';
+                if (actions.onUpdateVinculo) actions.onUpdateVinculo(vid, { relacao: next });
+            });
+        });
+
+        wrapper.querySelectorAll('.btn-master-toggle-interludio').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const vid = btn.getAttribute('data-vid');
+                const curr = btn.getAttribute('data-usado') === 'true';
+                if (actions.onUpdateVinculo) actions.onUpdateVinculo(vid, { usadoInterludio: !curr });
+            });
+        });
+
+        wrapper.querySelectorAll('.edit-vinculo').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const vid = btn.getAttribute('data-vid');
+                const v = vinculos.find(item => item.id === vid);
+                if (v) {
+                    UI.showEditVinculoModal(v, (updates) => {
+                        if (actions.onEditVinculo) actions.onEditVinculo(v.id, updates);
+                    });
+                }
+            });
+        });
+
+        wrapper.querySelectorAll('.delete-vinculo').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const vid = btn.getAttribute('data-vid');
+                if (confirm("Tem certeza que quer excluir este Vínculo?")) {
+                    if (actions.onDeleteVinculo) actions.onDeleteVinculo(vid);
+                }
+            });
+        });
+    },
+
+    updateMasterVinculosList: (jogadores, vinculos, actions, vinculosFilter = 'todos') => {
+        const wrapper = document.getElementById('master-vinculos-list-wrapper');
+        if (!wrapper) return false;
+        wrapper.innerHTML = UI.renderMasterVinculosListHtml(jogadores, vinculos, vinculosFilter);
+        UI.bindMasterVinculosList(jogadores, vinculos, actions);
+        return true;
+    },
+
+    resetVinculoForm: () => {
+        const form = document.getElementById('form-vinculo');
+        if (!form) return;
+        const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+        setVal('vinc-nome', '');
+        setVal('vinc-imagem', '');
+        setVal('vinc-imagem-file', '');
+        setVal('vinc-targetUserId', '');
+        setVal('vinc-pontos', '0');
+        const targetLabel = document.getElementById('vinc-target-label');
+        if (targetLabel) { targetLabel.textContent = 'Escolher jogador alvo (opcional)...'; targetLabel.className = 'text-white/50'; }
+        const ptsText = document.getElementById('vinc-pontos-text');
+        if (ptsText) ptsText.textContent = '0';
+        const imgPreview = document.getElementById('vinc-img-preview');
+        if (imgPreview) imgPreview.innerHTML = '<span class="text-white/40 text-xs">?</span>';
+        document.querySelectorAll('.btn-form-dot').forEach(d => {
+            d.className = 'dot-btn dot-empty hover:scale-125 cursor-pointer btn-form-dot';
+        });
+    },
+
+    renderMasterDashboard: (jogadores, vantagens, vinculos = [], actions, activeTab = 'vantagens', vinculosFilter = 'todos') => {
         UI.setTitle('Painel do Mestre');
         UI.clear();
 
@@ -692,77 +995,9 @@ const UI = {
                 </form>
             </div>
 
-            <!-- Lista de Vínculos por Personagem -->
-            <div class="space-y-8">
-                ${jogadores.map(j => {
-                    const jVinculos = vinculos
-                        .filter(v => v.ownerId === j.id)
-                        .sort((a, b) => ((a.direcao || 'dado') === 'dado' ? -1 : 1));
-                    return `
-                        <div>
-                            <div class="flex items-center gap-3 mb-3">
-                                ${UI.renderCircularAvatar(j.imagemUrl, j.codinome, 'w-8 h-8', 'border-mestre-orange/60', 'text-xs')}
-                                <h3 class="text-base uppercase tracking-widest text-mestre-orange">${UI.escapeHtml(j.codinome)}</h3>
-                                ${jVinculos.length > 0 ? `<span class="text-xs text-white/30">${jVinculos.length} vínculo${jVinculos.length > 1 ? 's' : ''}</span>` : ''}
-                            </div>
-                            ${jVinculos.length === 0
-                                ? `<p class="text-white/30 italic py-2 px-2 text-sm">* Nenhum vínculo cadastrado para este personagem ainda.</p>`
-                                : `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    ${jVinculos.map(v => {
-                                        const p = parseInt(v.pontos, 10) || 0;
-                                        const isNeg = v.relacao === 'negativa';
-                                        const isRecebido = v.direcao === 'recebido';
-                                        const targetUser = v.targetUserId ? jogadores.find(x => x.id === v.targetUserId) : null;
-                                        const displayImg = v.imagemUrl || targetUser?.imagemUrl || '';
-                                        const ringColor = p === 0
-                                            ? 'border-white/30'
-                                            : (isNeg ? 'border-red-400/80' : 'border-sky-400/80');
-                                        return `
-                                            <div class="card !p-4 flex flex-col justify-between gap-3 border-white/10">
-                                                <div class="flex items-center gap-3">
-                                                    ${UI.renderCircularAvatar(displayImg, v.nome, 'w-14 h-14', ringColor, 'text-lg')}
-                                                    <div class="min-w-0 flex-1">
-                                                        <div class="flex items-center justify-between gap-2">
-                                                            <h4 class="text-lg text-white truncate">${UI.escapeHtml(v.nome)}</h4>
-                                                            <span class="text-[10px] uppercase px-2 py-0.5 rounded bg-white/10 text-white/70 flex-shrink-0">${v.tipo === 'jogador' ? 'Jogador' : 'NPC'}</span>
-                                                        </div>
-                                                        <div class="flex flex-wrap items-center gap-1.5 mt-1">
-                                                            <span class="text-[10px] uppercase px-1.5 py-0.5 rounded ${isRecebido ? 'bg-purple-500/20 text-purple-300' : 'bg-white/10 text-white/60'}">
-                                                                ${isRecebido ? 'Conquistado' : 'Relação'}
-                                                            </span>
-                                                            ${targetUser && !isRecebido ? `<span class="text-[10px] text-white/40 italic">↳ Espelha em ${UI.escapeHtml(targetUser.codinome)}</span>` : ''}
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <div class="flex items-center justify-between pt-2 border-t border-white/10 gap-2">
-                                                    <div class="flex items-center gap-2">
-                                                        <div class="flex items-center gap-1.5">
-                                                            ${UI.renderDots(p, v.relacao, true, `data-vid="${v.id}" data-pontos="${p}"`)}
-                                                        </div>
-                                                        <button type="button"
-                                                            class="btn-master-toggle-relacao px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border transition-all ${isNeg
-                                                                ? 'bg-red-500/20 border-red-400/60 text-red-300 hover:bg-red-500/35'
-                                                                : 'bg-sky-500/20 border-sky-400/60 text-sky-300 hover:bg-sky-500/35'}"
-                                                            data-vid="${v.id}"
-                                                            data-relacao="${isNeg ? 'negativa' : 'positiva'}"
-                                                            title="Alternar relação Positiva / Negativa">
-                                                            ${isNeg ? 'Negativa' : 'Positiva'}
-                                                        </button>
-                                                    </div>
-                                                    <div class="flex items-center gap-2">
-                                                        <button type="button" class="text-xs text-blue-400 hover:text-blue-300 font-bold uppercase edit-vinculo transition-colors px-1" data-vid="${v.id}" title="Editar nome e imagem">Editar</button>
-                                                        <button type="button" class="text-xs text-red-500 hover:text-red-400 font-bold uppercase delete-vinculo transition-colors px-1" data-vid="${v.id}" title="Excluir vínculo">✕</button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        `;
-                                    }).join('')}
-                                </div>`
-                            }
-                        </div>
-                    `;
-                }).join('')}
+            <!-- Lista de Vínculos por Personagem (isolada do formulário) -->
+            <div id="master-vinculos-list-wrapper">
+                ${UI.renderMasterVinculosListHtml(jogadores, vinculos, vinculosFilter)}
             </div>
         `;
 
@@ -783,30 +1018,8 @@ const UI = {
                     <!-- Gerenciamento Jogadores -->
                     <div class="lg:col-span-12 xl:col-span-5">
                         <h2 class="text-2xl mb-4 text-white/85 flex items-center gap-2">Jogadores e Sangue <span class="bg-red-600 w-3 h-3 rounded-full inline-block"></span></h2>
-                        <div class="flex flex-col gap-4">
-                            ${jogadores.length === 0 ? '<p class="text-white/30">Nenhum jogador encontrado.</p>' : ''}
-                            ${jogadores.map(j => `
-                                <div class="card !p-4 flex flex-col justify-between">
-                                    <div class="flex items-center justify-between gap-3">
-                                        <div class="flex items-center gap-3 min-w-0">
-                                            ${UI.renderCircularAvatar(j.imagemUrl, j.codinome, 'w-12 h-12', 'border-mestre-orange/50', 'text-base')}
-                                            <div class="min-w-0">
-                                                <h3 class="text-lg text-white truncate">${UI.escapeHtml(j.codinome)}</h3>
-                                                <p class="text-xs text-white/40 truncate">${UI.escapeHtml(playerNames[j.codinome] || "Jogador")} - ID: ${j.id}</p>
-                                            </div>
-                                        </div>
-                                        <div class="flex items-center gap-2 flex-shrink-0">
-                                            <button class="btn-edit-player-img w-8 h-8 rounded bg-mestre-orange/20 hover:bg-mestre-orange/40 flex items-center justify-center text-mestre-orange transition-colors" data-id="${j.id}" title="Alterar imagem do personagem">🖼</button>
-                                            <button class="btn-view-player w-8 h-8 rounded bg-blue-600/30 hover:bg-blue-600/60 flex items-center justify-center font-bold text-blue-200 transition-colors" data-id="${j.id}" title="Ver Lojinha">&#128065;</button>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-center gap-3 mt-4 self-end">
-                                        <button class="btn-decrease w-8 h-8 rounded bg-white/10 hover:bg-white/20 flex items-center justify-center font-bold text-white transition-colors" data-id="${j.id}" data-current="${j.pontosDeSangue}">-</button>
-                                        <input type="number" id="pts-${j.id}" class="w-16 bg-black/50 border border-white/20 rounded pl-2 py-1 text-center font-bold text-mestre-orange pointer-events-none" value="${j.pontosDeSangue}" readonly />
-                                        <button class="btn-increase w-8 h-8 rounded bg-white/10 hover:bg-white/20 flex items-center justify-center font-bold text-white transition-colors" data-id="${j.id}" data-current="${j.pontosDeSangue}">+</button>
-                                    </div>
-                                </div>
-                            `).join('')}
+                        <div id="master-players-list" class="flex flex-col gap-4">
+                            ${UI.renderMasterPlayersListHtml(jogadores)}
                         </div>
                     </div>
 
@@ -843,40 +1056,7 @@ const UI = {
             });
         });
 
-        // Events de pontos (+) e (-)
-        const handlePointChange = (e, isIncrease) => {
-            const id = e.currentTarget.getAttribute('data-id');
-            const current = parseInt(e.currentTarget.getAttribute('data-current'), 10) || 0;
-            const changeAmount = isIncrease ? 1 : (current > 0 ? -1 : 0);
-            if (changeAmount !== 0) {
-                e.currentTarget.parentNode.querySelector('input').value = current + changeAmount;
-                actions.onUpdatePoints(id, current + changeAmount);
-            }
-        };
-        document.querySelectorAll('.btn-decrease').forEach(b => b.addEventListener('click', e => handlePointChange(e, false)));
-        document.querySelectorAll('.btn-increase').forEach(b => b.addEventListener('click', e => handlePointChange(e, true)));
-
-        // Edit Player Image Modal
-        document.querySelectorAll('.btn-edit-player-img').forEach(b => {
-            b.addEventListener('click', () => {
-                const id = b.getAttribute('data-id');
-                const player = jogadores.find(j => j.id === id);
-                if (player) {
-                    UI.showEditPlayerImageModal(player, (newUrl) => {
-                        if (actions.onUpdatePlayerImage) actions.onUpdatePlayerImage(player.id, newUrl);
-                    });
-                }
-            });
-        });
-
-        // Enter Player View
-        document.querySelectorAll('.btn-view-player').forEach(b => {
-            b.addEventListener('click', () => {
-                const id = b.getAttribute('data-id');
-                const player = jogadores.find(j => j.id === id);
-                if(player) actions.onViewPlayer(player);
-            });
-        });
+        UI.bindMasterPlayersList(jogadores, actions);
 
         if (activeTab === 'vantagens') {
             // Create / Edit Vantagem Form
@@ -1152,49 +1332,7 @@ const UI = {
                 });
             });
 
-            // Quick dot clicks on existing bonds
-            document.querySelectorAll('.btn-dot-action').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const vid = btn.getAttribute('data-vid');
-                    const clickedDot = parseInt(btn.getAttribute('data-dot'), 10);
-                    const current = parseInt(btn.getAttribute('data-pontos'), 10) || 0;
-                    const newPontos = current === clickedDot ? clickedDot - 1 : clickedDot;
-                    if (actions.onUpdateVinculo) actions.onUpdateVinculo(vid, { pontos: newPontos });
-                });
-            });
-
-            // Quick relation toggle on existing bonds
-            document.querySelectorAll('.btn-master-toggle-relacao').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const vid = btn.getAttribute('data-vid');
-                    const curr = btn.getAttribute('data-relacao');
-                    const next = curr === 'negativa' ? 'positiva' : 'negativa';
-                    if (actions.onUpdateVinculo) actions.onUpdateVinculo(vid, { relacao: next });
-                });
-            });
-
-            // Edit Vinculo (Name & Image modal)
-            document.querySelectorAll('.edit-vinculo').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const vid = btn.getAttribute('data-vid');
-                    const v = vinculos.find(item => item.id === vid);
-                    if (v) {
-                        UI.showEditVinculoModal(v, (updates) => {
-                            if (actions.onEditVinculo) actions.onEditVinculo(v.id, updates);
-                        });
-                    }
-                });
-            });
-
-            // Delete Vinculo
-            document.querySelectorAll('.delete-vinculo').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const vid = btn.getAttribute('data-vid');
-                    if (confirm("Tem certeza que quer excluir este Vínculo?")) {
-                        if (actions.onDeleteVinculo) actions.onDeleteVinculo(vid);
-                    }
-                });
-            });
+            UI.bindMasterVinculosList(jogadores, vinculos, actions);
         }
     },
 
